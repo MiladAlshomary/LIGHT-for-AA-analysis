@@ -22,6 +22,9 @@ parser.add_argument("data_path", type=str,
 parser.add_argument("stats_path", type=str,
                     help="Path to the stats.npy file.")
 
+parser.add_argument("out_path", type=str,
+                    help="Path of the output out_raw_100.jsonl file.")
+
 args = parser.parse_args()
 
 gz_path = args.data_path
@@ -79,7 +82,7 @@ with gzip.GzipFile(gz_path, 'r') as handle:
       out_map[author] = out
 
 logging.info('Writing out to json')
-with open('/mnt/swordfish-pool2/nikhil/raw_amazon/out_raw_100.jsonl', 'w+') as handle:
+with open(args.out_path, 'w+') as handle:
   for k, v in out_map.items():
     handle.write(json.dumps(v) + '\n')
 

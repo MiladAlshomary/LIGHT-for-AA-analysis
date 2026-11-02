@@ -78,7 +78,23 @@ def create_argument_parser(additional_args=None):
                         help="Sampling probability for the Multi-Domain dataset")
     parser.add_argument("--mask_bpe_percentage", default=0.0, type=float,
                         help="Approximate percentage of BPE to mask during training")
-    
+    parser.add_argument("--sparsity_lambda", default=0.0, type=float,
+                        help="Weight of the sparsity penalty on the per-layer projections (multiluar only); 0 disables it")
+    parser.add_argument("--sparsity_type", type=str, default="hoyer",
+                        choices=["l1", "hoyer", "group_hoyer", "group_lasso_prox"],
+                        help="Sparsity penalty: l1 (mean |w|), hoyer (scale-invariant L1/L2 over weights), "
+                             "group_hoyer (L1/L2 over input-dimension columns, i.e. few hidden dims per layer) "
+                             "or group_lasso_prox (proximal group-lasso step on those columns after every "
+                             "optimizer step, giving exact zeros; threshold = projection lr * lambda)")
+    parser.add_argument("--projection_lr", default=None, type=float,
+                        help="Separate learning rate for the projection layer(s); defaults to --learning_rate")
+    parser.add_argument("--no_attn_layernorm", default=False, action="store_true",
+                        help="Drop the LayerNorm before the comment-to-episode attention (src/models/layers.py), "
+                             "as in the models used for the paper")
+    parser.add_argument("--standardize_projection_input", default=False, action="store_true",
+                        help="Standardize each hidden dimension (BatchNorm without affine) before the per-layer "
+                             "projections (multiluar only), so a projection column's norm reflects its contribution")
+
     ##### Model Hyperparameters #####
     parser.add_argument("--episode_length", type=int, default=32,
                         help="Number of actions to include in an episode")

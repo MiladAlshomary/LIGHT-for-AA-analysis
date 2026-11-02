@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
+import os
 import random
 import sys
 from collections import defaultdict
@@ -24,9 +25,16 @@ parser.add_argument("data_path", type=str,
 parser.add_argument("truth_path", type=str,
                     help="Path to the PAN AV truth.jsonl file.")
 
+parser.add_argument("out_dir", type=str,
+                    help="Directory to write train_raw/queries_raw/targets_raw.jsonl to.")
+
 parser.add_argument("--num_workers", type=int, default=40,
                     help="Number of workers to use to process the dataset.")
-                    
+
+parser.add_argument("--min_train_stories", type=int, default=1,
+                    help="Only keep training authors with at least this many stories. When > 1, only "
+                         "train_raw.jsonl.min<N> is written (load it with --suffix .min<N>).")
+
 args = parser.parse_args()
 
 nlp = English()
@@ -50,8 +58,10 @@ def gather_author_data(data, truth):
         
         if not sample[-1] in seen_data[author]:
             author_data[author].append(sample)
-            seen_data[author].add(data.iloc[idx].pair[1])
-        
+            # Upstream LUAR adds pair[1] here, which leaves duplicate stories in and yields
+            # 8,844 eval authors instead of the 16,456 reported in the papers.
+            seen_data[author].add(data.iloc[idx].pair[0])
+
         author = truth_row.authors[1]
         sample = (author, data.iloc[idx].fandoms[1], data.iloc[idx].pair[1])
         
@@ -105,6 +115,7 @@ def process_author(data):
         "syms" : [],
         "topic" : [],
         "is_dev": False,
+        "num_stories": len(data),
     }
     
     for d in data:
@@ -124,7 +135,7 @@ def main():
     author_data = gather_author_data(data, truth)
 
     print("Gathering author data")
-    pool = Pool(40)
+    pool = Pool(args.num_workers)
     results = list(tqdm(pool.imap(process_author, author_data.values()), total=len(author_data)))
     pool.close()
     
@@ -145,16 +156,25 @@ def main():
             dev_set.append(r)
         else:
             del r["is_dev"]
-            train_set.append(r)   
+            if r.pop("num_stories") >= args.min_train_stories:
+                train_set.append(r)
 
     print("Writing files")
-    with open("/mnt/swordfish-pool2/nikhil/pan_paragraph/train_raw.jsonl", 'w+') as f:
+    if args.min_train_stories > 1:
+        print(f"Kept {len(train_set)} training authors with >= {args.min_train_stories} stories")
+        with open(os.path.join(args.out_dir, f"train_raw.jsonl.min{args.min_train_stories}"), 'w+') as f:
+            for line in train_set:
+                f.write(json.dumps(line))
+                f.write('\n')
+        return 0
+
+    with open(os.path.join(args.out_dir, "train_raw.jsonl"), 'w+') as f:
         for line in train_set:
             f.write(json.dumps(line))
             f.write('\n')
 
-    queries_fname = "/mnt/swordfish-pool2/nikhil/pan_paragraph/queries_raw.jsonl"
-    targets_fname = "/mnt/swordfish-pool2/nikhil/pan_paragraph/targets_raw.jsonl"
+    queries_fname = os.path.join(args.out_dir, "queries_raw.jsonl")
+    targets_fname = os.path.join(args.out_dir, "targets_raw.jsonl")
 
     with open(queries_fname, "w+") as qf, open(targets_fname, "w+") as tf:
 

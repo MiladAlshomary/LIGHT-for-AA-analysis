@@ -17,9 +17,10 @@ HUGGINGFACE_NEG_VALUE = -10000.
 class SelfAttention(nn.Module):
     """Implements Dot-Product Self-Attention as used in "Attention is all You Need".
     """
-    def __init__(self, d_model=768):
+    def __init__(self, d_model=768, layer_norm=True):
         super().__init__()
-        self.layer_norm = nn.LayerNorm(d_model)  # Added LayerNorm
+        # Added LayerNorm; layer_norm=False gives the attention used for the paper's models.
+        self.layer_norm = nn.LayerNorm(d_model) if layer_norm else nn.Identity()
 
     def forward(self, k, q, v):
         # Normalize inputs

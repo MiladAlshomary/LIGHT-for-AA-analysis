@@ -3,6 +3,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
+import math
 import os
 from functools import partial
 
@@ -26,7 +27,8 @@ class Transformer(LightningTrainer):
         self.create_transformer()
         
         self.learning_rate = params.learning_rate
-        self.attn_fn = SelfAttention()
+        # getattr: checkpoints from before --no_attn_layernorm existed lack the argument.
+        self.attn_fn = SelfAttention(layer_norm=not getattr(params, "no_attn_layernorm", False))
         self.approach = params.approach
         if self.approach == "multiluar":
             self.layer_linear = nn.ModuleList(
@@ -34,6 +36,71 @@ class Transformer(LightningTrainer):
             )
         else:
             self.linear = nn.Linear(self.hidden_size, self.params.embedding_dim)
+
+        if (self.params.sparsity_lambda > 0 or self.params.standardize_projection_input) and self.approach != "multiluar":
+            raise ValueError("--sparsity_lambda and --standardize_projection_input only apply to the multiluar per-layer projections")
+
+        if self.params.standardize_projection_input:
+            # Hidden dimensions differ widely in scale (e.g. LayerNorm gains of 0.03 vs a median of 0.36), so
+            # without this a column-norm penalty favours low-scale dimensions, which need large weights.
+            self.projection_input_norm = nn.ModuleList(
+                [nn.BatchNorm1d(self.hidden_size, affine=False) for _ in range(self.transformer.config.num_hidden_layers+1)]
+            )
+
+    def sparsity_penalty(self):
+        """Sparsity penalty on the per-layer projection weights (biases excluded), averaged over layers.
+
+           The SupCon loss uses cosine distance, so it is invariant to rescaling a projection: plain L1
+           can be lowered by shrinking all weights uniformly. The Hoyer variants are scale-invariant and
+           can only be lowered by concentrating the weight mass on few entries. All three are
+           normalized to (0, 1] so lambda is comparable across them.
+        """
+        penalties = []
+        for linear in self.layer_linear:
+            W = linear.weight  # (embedding_dim, hidden_size)
+            if self.params.sparsity_type == "l1":
+                penalties.append(W.abs().mean())
+            else:
+                # group_hoyer: one group per input (hidden) dimension
+                w = W.flatten() if self.params.sparsity_type == "hoyer" else W.norm(dim=0)
+                penalties.append(w.abs().sum() / (w.norm() * math.sqrt(w.numel()) + 1e-12))
+
+        return torch.stack(penalties).mean()
+
+    @torch.no_grad()
+    def proximal_group_lasso_step(self, threshold):
+        """Proximal step of the group lasso over input (hidden) dimensions: shrinks every column norm
+           of each per-layer projection by `threshold` and zeroes the columns that fall below it.
+
+           The cosine-based loss ignores a projection's scale, so nothing would resist the shrinkage and
+           every column would eventually reach zero. Each projection is therefore rescaled back to its
+           previous Frobenius norm, which keeps the zeros and makes small columns lose mass relative to
+           large ones at every step.
+        """
+        for linear in self.layer_linear:
+            W = linear.weight  # (embedding_dim, hidden_size)
+            scale = torch.clamp(1 - threshold / (W.norm(dim=0, keepdim=True) + 1e-12), min=0)
+            if not scale.any():
+                continue  # threshold above every column norm: skip rather than zero the whole layer
+
+            norm_before = W.norm()
+            W.mul_(scale)
+            W.mul_(norm_before / W.norm())
+
+    @torch.no_grad()
+    def projection_sparsity(self, rel_threshold=0.01):
+        """Per layer: fraction of weights, and of input (hidden) dimensions, whose magnitude is below
+           `rel_threshold` times the layer's largest one. Used for monitoring only.
+        """
+        stats = {}
+        for layer_idx, linear in enumerate(self.layer_linear):
+            W = linear.weight.abs()
+            column_norms = linear.weight.norm(dim=0)
+            stats[f"sparsity/weights_layer{layer_idx}"] = (W < rel_threshold * W.max()).float().mean()
+            stats[f"sparsity/inputs_layer{layer_idx}"] = (column_norms < rel_threshold * column_norms.max()).float().mean()
+            stats[f"sparsity/active_inputs_layer{layer_idx}"] = (column_norms > 0).float().sum()
+
+        return stats
 
     def create_transformer(self):
         """Creates the Transformer model.
@@ -133,6 +200,9 @@ class Transformer(LightningTrainer):
                 # Attention mechanism and reduce
                 layer_episode_embeddings = self.attn_fn(layer_comment_embeddings, layer_comment_embeddings, layer_comment_embeddings)
                 layer_episode_embeddings = reduce(layer_episode_embeddings, 'b e l -> b l', 'max')
+
+                if self.params.standardize_projection_input:
+                    layer_episode_embeddings = self.projection_input_norm[layer_idx](layer_episode_embeddings)
 
                 # Use the specific linear layer for this transformer layer
                 layer_episode_embeddings = self.layer_linear[layer_idx](layer_episode_embeddings)

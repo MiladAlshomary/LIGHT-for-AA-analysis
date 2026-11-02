@@ -214,3 +214,7 @@ __marimo__/
 
 # Streamlit
 .streamlit/secrets.toml
+
+# Datasets, checkpoints and Slurm logs (large, and Reddit/Amazon text must not be redistributed)
+LIGHT-data/
+light-luar/logs/

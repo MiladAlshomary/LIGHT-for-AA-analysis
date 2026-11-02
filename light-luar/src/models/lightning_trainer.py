@@ -3,6 +3,7 @@
 #
 # SPDX-License-Identifier: Apache-2.0
 
+import json
 import os
 from abc import ABC, abstractmethod
 from itertools import chain
@@ -63,9 +64,19 @@ class LightningTrainer(pt.LightningModule, ABC):
             
         learning_rate = self.learning_rate * lr_factor
         print("Using LR: {}".format(learning_rate))
-        optimizer = optim.AdamW(
-            chain(self.parameters()), lr=learning_rate)
-            
+        if self.params.projection_lr is None:
+            param_groups = chain(self.parameters())
+        else:
+            # Projections last, so param_groups[-1] is always the projections' group (see on_train_batch_end)
+            projection_params = [p for n, p in self.named_parameters() if n.startswith(("layer_linear.", "linear."))]
+            projection_ids = {id(p) for p in projection_params}
+            param_groups = [
+                {"params": [p for p in self.parameters() if id(p) not in projection_ids]},
+                {"params": projection_params, "lr": self.params.projection_lr * lr_factor},
+            ]
+            print("Using projection LR: {}".format(self.params.projection_lr * lr_factor))
+        optimizer = optim.AdamW(param_groups, lr=learning_rate)
+
         scheduler = optim.lr_scheduler.CosineAnnealingLR(
             optimizer, T_max=300, eta_min=0.0001)
 
@@ -271,9 +282,27 @@ class LightningTrainer(pt.LightningModule, ABC):
             total_loss_episode += loss_episode
 
         total_loss_episode /= len(all_layer_episode_embeddings)
+
+        if self.params.sparsity_lambda > 0 and self.params.sparsity_type != "group_lasso_prox":
+            sparsity_penalty = self.sparsity_penalty()
+            self.log("contrastive_loss", total_loss_episode, on_step=True, on_epoch=True)
+            self.log("sparsity_penalty", sparsity_penalty, on_step=True, on_epoch=True, prog_bar=True)
+            total_loss_episode = total_loss_episode + self.params.sparsity_lambda * sparsity_penalty
+
         self.log("loss", total_loss_episode, on_step=True, on_epoch=True, prog_bar=True)
         return_dict['loss'] = total_loss_episode
         return return_dict
+
+    def on_train_batch_end(self, outputs, batch, batch_idx):
+        """Applies the proximal group-lasso step after the optimizer step, with threshold lr * lambda."""
+        if self.params.sparsity_lambda > 0 and self.params.sparsity_type == "group_lasso_prox":
+            projection_lr = self.optimizers().optimizer.param_groups[-1]["lr"]
+            self.proximal_group_lasso_step(projection_lr * self.params.sparsity_lambda)
+
+    def on_train_epoch_end(self):
+        """Logs how sparse the per-layer projections are (multiluar only)."""
+        if self.params.approach == "multiluar":
+            self.log_dict(self.projection_sparsity())
 
     def validation_step(self, batch, batch_idx, dataloader_idx):
         """Executes one validation step.
@@ -372,9 +401,15 @@ class LightningTrainer(pt.LightningModule, ABC):
             self.log(k, v, batch_size=self.params.batch_size)
         
         # Write to experiment log file
-        scores = utils.dict2string(logs, f'{self.params.experiment_id} version {self.logger.version}')
+        scores = utils.dict2string(logs, f'{self.params.experiment_id} version {self.logger.version} evaluated on {self.params.dataset_name}')
         mode = 'a' if os.path.exists(self.experiment_log_filename) else 'w'
         with open(self.experiment_log_filename, mode) as f:
             f.write(scores)
-        
+        print(scores)
+
+        # One machine-readable file per (model, evaluation dataset), collected by scripts/collect_table1.py
+        results_dir = utils.path_exists(os.path.join(utils.output_path, self.params.experiment_id, 'results'), True)
+        with open(os.path.join(results_dir, f'test_{self.params.dataset_name}{self.params.suffix}.json'), 'w') as f:
+            json.dump({k: float(v) for k, v in logs.items()}, f, indent=2)
+
         self.test_outputs.clear()

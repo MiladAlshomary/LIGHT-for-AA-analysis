@@ -30,8 +30,7 @@ def main(params):
     torch.multiprocessing.set_sharing_strategy('file_system')
         
     # create experiment_dir and load model
-    #experiment_dir = os.path.join(utils.output_path, params.experiment_id)
-    experiment_dir = os.path.join('/mnt/swordfish-pool2/nikhil/LUAR/src/output', params.experiment_id)
+    experiment_dir = os.path.join(utils.output_path, params.experiment_id)
     experiment_dir = utils.path_exists(experiment_dir, True)
     model = Transformer(params)
     

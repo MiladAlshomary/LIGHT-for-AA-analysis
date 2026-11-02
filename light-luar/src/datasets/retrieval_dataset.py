@@ -4,6 +4,7 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import argparse
+import itertools
 import json
 import os
 import random
@@ -206,12 +207,15 @@ class RetrievalDataset(Dataset):
                 i += 1
 
         self.byte_count_list = byte_count_list
+        # Start offset of every line, so read_line doesn't re-sum the list for each sample
+        # (MUD has ~1M authors).
+        self.byte_offsets = [0] + list(itertools.accumulate(byte_count_list))[:-1]
 
     def read_line(self, fhandle, index):
         """Reads one line from the filehandle provided. 
            Assumes that build_byte_count_list() has already been called.
         """
-        num_bytes_to_seek = sum(self.byte_count_list[:index])
+        num_bytes_to_seek = self.byte_offsets[index]
         num_bytes_to_read = self.byte_count_list[index]
 
         fhandle.seek(0)

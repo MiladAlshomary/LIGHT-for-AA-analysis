@@ -4,12 +4,16 @@
 # SPDX-License-Identifier: Apache-2.0
 
 import json
+import os
+import sys
 from tqdm import tqdm
 
-dev_file = '/mnt/swordfish-pool2/nikhil/raw_amazon/validation.jsonl'
+amazon_dir = sys.argv[1]
 
-dev_query = '/mnt/swordfish-pool2/nikhil/raw_amazon/validation_queries.jsonl'
-dev_target= '/mnt/swordfish-pool2/nikhil/raw_amazon/validation_targets.jsonl'
+dev_file = os.path.join(amazon_dir, 'validation.jsonl')
+
+dev_query = os.path.join(amazon_dir, 'validation_queries.jsonl')
+dev_target= os.path.join(amazon_dir, 'validation_targets.jsonl')
 
 def build_json_obj():
   out_map = {'author_id' : -1,
