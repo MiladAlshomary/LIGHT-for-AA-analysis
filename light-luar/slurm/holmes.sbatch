@@ -21,6 +21,7 @@
 # To (re)run only some probing datasets, list their folder names in IN_FILTERS, e.g.
 #   IN_FILTERS="next-sentence-prediction bridging-sentence" sbatch ... slurm/holmes.sbatch reddit_luar reddit_light
 # Other datasets' dumps/results are kept, and the gathered results CSV is rebuilt from all of them.
+# Set TOKEN_TASKS=1 to also probe the token/span-level tasks (skipped by default, as in the paper's code).
 # Results: LIGHT-data/holmes/runs/<experiment_id>/layer_<k>/results/results_flash-holmes.csv,
 # summarised against the paper by scripts/collect_holmes.py.
 
@@ -63,6 +64,7 @@ run_investigate() {
         --run_probe True --run_mdl_probe False \
         --num_hidden_layers 0 \
         --encoding_batch_size 10 \
+        ${TOKEN_TASKS:+--include_token_tasks} \
         "$@"
 }
 if [[ -n "${IN_FILTERS:-}" ]]; then

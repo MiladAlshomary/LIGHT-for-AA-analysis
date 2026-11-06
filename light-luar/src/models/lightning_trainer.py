@@ -64,7 +64,24 @@ class LightningTrainer(pt.LightningModule, ABC):
             
         learning_rate = self.learning_rate * lr_factor
         print("Using LR: {}".format(learning_rate))
-        if self.params.projection_lr is None:
+        layer_lr_decay = getattr(self.params, "layer_lr_decay", None)
+        if layer_lr_decay is not None:
+            # Layer-wise LR: the top block gets the base LR and each layer below it a further factor of
+            # layer_lr_decay (embeddings: decay ** num_blocks). Everything else (attention pooling, and the
+            # projections unless --projection_lr) uses the base LR. Projections stay the last group.
+            embeddings, blocks = self.transformer_blocks()
+            depth_modules = [embeddings] + blocks
+            projection_params = [p for n, p in self.named_parameters() if n.startswith(("layer_linear.", "linear."))]
+            grouped = {id(p) for module in depth_modules for p in module.parameters()} | {id(p) for p in projection_params}
+            param_groups = [{"params": list(module.parameters()),
+                             "lr": learning_rate * layer_lr_decay ** (len(blocks) - depth)}
+                            for depth, module in enumerate(depth_modules)]
+            param_groups.append({"params": [p for p in self.parameters() if id(p) not in grouped]})
+            projection_lr = self.params.projection_lr if self.params.projection_lr is not None else self.learning_rate
+            param_groups.append({"params": projection_params, "lr": projection_lr * lr_factor})
+            print("Using layer-wise LR (embeddings .. top block): {}".format(
+                ["{:.2e}".format(group["lr"]) for group in param_groups[:len(depth_modules)]]))
+        elif self.params.projection_lr is None:
             param_groups = chain(self.parameters())
         else:
             # Projections last, so param_groups[-1] is always the projections' group (see on_train_batch_end)
@@ -77,8 +94,18 @@ class LightningTrainer(pt.LightningModule, ABC):
             print("Using projection LR: {}".format(self.params.projection_lr * lr_factor))
         optimizer = optim.AdamW(param_groups, lr=learning_rate)
 
-        scheduler = optim.lr_scheduler.CosineAnnealingLR(
-            optimizer, T_max=300, eta_min=0.0001)
+        if layer_lr_decay is None:
+            scheduler = optim.lr_scheduler.CosineAnnealingLR(
+                optimizer, T_max=300, eta_min=0.0001)
+        else:
+            # Same closed-form cosine schedule (per epoch, T_max=300, eta_min=1e-4 for base-LR groups), but
+            # the depth groups' eta_min is scaled with their LR. A shared absolute eta_min (above the base LR)
+            # would pull the small LRs of the lower layers up towards 1e-4 and undo the decay.
+            eta_mins = [0.0001 * group["lr"] / learning_rate for group in param_groups[:-2]] + [0.0001, 0.0001]
+            cosine = lambda epoch: (1 + np.cos(np.pi * epoch / 300)) / 2
+            scheduler = optim.lr_scheduler.LambdaLR(optimizer, [
+                (lambda epoch, lr=group["lr"], eta=eta: (eta + (lr - eta) * cosine(epoch)) / lr)
+                for group, eta in zip(param_groups, eta_mins)])
 
         return [optimizer], [scheduler]
 

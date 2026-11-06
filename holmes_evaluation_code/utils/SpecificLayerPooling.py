@@ -154,7 +154,10 @@ class MultiLUARsPooling(SpecificLayerPooling):
         for layer in self.layers:
 
             layer_embeddings = all_layer_embeddings[:, layer, :]
-            features["token_layer_embeddings"][layer] = layer_embeddings
+            # The paper's version used the sentence vector here too, so token-level tasks probed one
+            # scalar per token (a slice of the 512-d vector). The exported model (light-luar
+            # src/utilities/hf_light_luar.py) returns per-token embeddings of shape (B, S, L, E).
+            features["token_layer_embeddings"][layer] = features["token_embeddings"][:, :, layer, :]
             features["sentence_layer_embeddings"][layer] = layer_embeddings
 
         return features

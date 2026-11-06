@@ -1,0 +1,37 @@
+# Token-level FlashHolmes datasets we probe (chosen 2026-11-02), one folder name per line.
+# Use with: IN_FILTERS="$(grep -v '^#' slurm/holmes_token_tasks.txt)" TOKEN_TASKS=1 sbatch ... slurm/holmes.sbatch <luar_id> <light_id>
+# Syntax token tasks (pos, const, upos, xpos) are left out; syntax stays sentence-level only.
+
+# Discourse: all 10 token-level discourse datasets on the leaderboard
+bridging-edge
+coref
+gum-rst-edu-count
+gum-rst-edu-depth
+gum-rst-edu-distance
+gum-rst-edu-relation
+gum-rst-edu-relation-group
+gum-rst-edu-successively
+gum-rst-edu-type
+ordering
+
+# Semantics: 20 of 43, covering all 11 phenomena (the 25-instance protoroles sets are skipped)
+cwi
+factuality
+ner
+relation-classification
+srl
+time
+wordsense
+event_structure-event
+event_structure-is-telic
+event_structure-is-dynamic
+arg-is-kind
+arg-is-abstract
+pred-is-hypothetical
+metaphor-lcc
+metaphor-vua_verb
+protoroles-volition
+protoroles-sentient
+protoroles-instigation
+protoroles-change_of_state
+protoroles-awareness

@@ -88,6 +88,14 @@ def create_argument_parser(additional_args=None):
                              "optimizer step, giving exact zeros; threshold = projection lr * lambda)")
     parser.add_argument("--projection_lr", default=None, type=float,
                         help="Separate learning rate for the projection layer(s); defaults to --learning_rate")
+    parser.add_argument("--layer_lr_decay", default=None, type=float,
+                        help="Layer-wise LR decay: the top transformer block gets --learning_rate and each layer "
+                             "below it a further factor of this (embeddings: decay ** num_blocks); <1 protects the "
+                             "lower layers. Default: one LR for the whole backbone")
+    parser.add_argument("--layer_grad_scale", default=1.0, type=float,
+                        help="Scale of the gradient passed from each transformer block down to the layers below "
+                             "(multiluar only; forward pass unchanged). 1 = standard training, 0 = each layer is "
+                             "trained only by its own layer's loss")
     parser.add_argument("--no_attn_layernorm", default=False, action="store_true",
                         help="Drop the LayerNorm before the comment-to-episode attention (src/models/layers.py), "
                              "as in the models used for the paper")

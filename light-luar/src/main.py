@@ -63,7 +63,12 @@ def main(params):
         print("Checkpoint: {}".format(resume_from_checkpoint))
 
         checkpoint = torch.load(resume_from_checkpoint)
-        model.load_state_dict(checkpoint['state_dict'], strict=False)
+        incompatible = model.load_state_dict(checkpoint['state_dict'], strict=False)
+        # strict=False silently drops weights when the CLI flags don't match the trained architecture
+        # (e.g. a missing --no_attn_layernorm or --standardize_projection_input at evaluation time).
+        if incompatible.missing_keys or incompatible.unexpected_keys:
+            print(f"WARNING: checkpoint/model mismatch, missing={incompatible.missing_keys} "
+                  f"unexpected={incompatible.unexpected_keys}")
 
     logger = TensorBoardLogger(experiment_dir, name=params.log_dirname, version=params.version)
     trainer = pt.Trainer(

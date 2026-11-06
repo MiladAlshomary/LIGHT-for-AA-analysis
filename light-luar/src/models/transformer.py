@@ -40,6 +40,21 @@ class Transformer(LightningTrainer):
         if (self.params.sparsity_lambda > 0 or self.params.standardize_projection_input) and self.approach != "multiluar":
             raise ValueError("--sparsity_lambda and --standardize_projection_input only apply to the multiluar per-layer projections")
 
+        # getattr: checkpoints from before --layer_grad_scale existed lack the argument.
+        layer_grad_scale = getattr(self.params, "layer_grad_scale", 1.0)
+        if layer_grad_scale != 1.0:
+            if self.approach != "multiluar":
+                raise ValueError("--layer_grad_scale only applies to multiluar, which has a loss at every layer")
+            # Scales the gradient flowing from each transformer block down into the layers below it, leaving
+            # the forward pass unchanged. hidden_states[k] (used by layer k's loss) is the unscaled tensor, so
+            # with 0 every block (and the embeddings) is trained only by its own layer's loss.
+            def scale_input_gradient(module, args):
+                hidden_states = args[0]
+                scaled = layer_grad_scale * hidden_states + (1 - layer_grad_scale) * hidden_states.detach()
+                return (scaled,) + args[1:]
+            for block in self.transformer_blocks()[1]:
+                block.register_forward_pre_hook(scale_input_gradient)
+
         if self.params.standardize_projection_input:
             # Hidden dimensions differ widely in scale (e.g. LayerNorm gains of 0.03 vs a median of 0.36), so
             # without this a column-norm penalty favours low-scale dimensions, which need large weights.
@@ -132,6 +147,12 @@ class Transformer(LightningTrainer):
         if self.params.gradient_checkpointing:
             self.transformer.gradient_checkpointing_enable()
     
+    def transformer_blocks(self):
+        """(embedding module, list of transformer blocks) of the backbone, in depth order."""
+        if self.params.model_type == "modernbert":
+            return self.transformer.model.embeddings, list(self.transformer.model.layers)
+        return self.transformer.embeddings, list(self.transformer.encoder.layer)
+
     def replace_attention(self):
         """Replaces the Transformer's Attention mechanism.
         

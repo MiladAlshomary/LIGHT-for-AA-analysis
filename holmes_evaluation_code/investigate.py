@@ -24,10 +24,12 @@ import yaml
 @click.option('--result_folder', type=str, default="../results")
 @click.option('--layer', type=int, default=-1)
 @click.option('--data_folder', type=str, default="../data")
+@click.option('--include_token_tasks', is_flag=True, default=False,
+              help="Also probe token/span-level tasks (needs per-token embeddings, see MultiLUARsPooling)")
 def main(
         version, model_name, run_probe, run_mdl_probe, num_hidden_layers, cuda_visible_devices,
         seeds, model_precision, encoding_batch_size, force_encoding, force_probing, dump_preds,
-        control_task_types, in_filter, parallel_probing, dump_folder, result_folder, layer, data_folder
+        control_task_types, in_filter, parallel_probing, dump_folder, result_folder, layer, data_folder, include_token_tasks
 ):
     failed_runs = []
 
@@ -43,7 +45,7 @@ def main(
 
             task_content = yaml.safe_load(open(config_file_path))
             print('>>>>>>>>>>>>>>>> Task {}'.format(task_content['probe_name']))
-            if task_content['probe_task_type'] in ['SENTENCE_TOKENS', 'SENTENCE_SPANS', 'SENTENCE_PAIR_TOKENS_BI', 'SENTENCE_PAIR_TOKENS_CROSS']:
+            if not include_token_tasks and task_content['probe_task_type'] in ['SENTENCE_TOKENS', 'SENTENCE_SPANS', 'SENTENCE_PAIR_TOKENS_BI', 'SENTENCE_PAIR_TOKENS_CROSS']:
                 print('>>>>>>>>>>>>>>>> Skipping this task {}'.format(task_content['probe_name']))
                 continue
                 

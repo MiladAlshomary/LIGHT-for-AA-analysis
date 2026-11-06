@@ -3,14 +3,16 @@
 Used to probe our models with the Holmes benchmark (holmes_evaluation_code), which
 loads them through sentence-transformers. Follows the paper's export
 (saving_transformer_model.py), but mirrors the current src/models/transformer.py:
-SelfAttention has a LayerNorm (unless trained with --no_attn_layernorm), the baseline ("luar") has a single projection, and
---standardize_projection_input runs add a BatchNorm before each projection.
+SelfAttention has a LayerNorm (unless trained with --no_attn_layernorm), the baseline
+("luar") has a single projection, and --standardize_projection_input runs add a
+BatchNorm before each projection.
 
-With sentence_transformer_support=True the forward returns (B, L, E) per-layer
-episode embeddings (L=1 for the baseline), which MultiLUARsPooling reads via
-all_layer_embeddings[:, layer, :]. A sentence of S tokens is split into S//32
-"comments" of S/(S//32) tokens each, as in the paper's export (padded with masked
-tokens when S is not divisible by S//32, where the paper's export crashed).
+With sentence_transformer_support=True the forward returns (B, S, L, E) per-token and
+(B, L, E) per-layer episode embeddings (L=1 for the baseline), which MultiLUARsPooling
+reads via token_embeddings[:, :, layer] and all_layer_embeddings[:, layer, :].
+A sentence of S tokens is split into S//32 "comments" of S/(S//32) tokens each, as in
+the paper's export (padded with masked tokens when S is not divisible by S//32, where
+the paper's export crashed).
 """
 import math
 
@@ -99,8 +101,22 @@ class MultiLUARs(PreTrainedModel):
         episode_embeddings = self.attn_fn(comment_embeddings, comment_embeddings, comment_embeddings)
         return reduce(episode_embeddings, 'b e l -> b l', 'max')
 
-    def get_episode_embeddings(self, input_ids, attention_mask):
-        """Returns (L, B, embedding_size): one embedding per projected layer (L=1 for the baseline)."""
+    def project(self, embeddings, layer_idx):
+        """Projection of layer `layer_idx` (the baseline's single projection when layer_idx is None)."""
+        if self.config.approach != "multiluar":
+            return self.linear(embeddings)
+        if self.config.standardize_projection_input:
+            embeddings = self.projection_input_norm[layer_idx](embeddings.reshape(-1, embeddings.shape[-1])).reshape(embeddings.shape)
+        return self.layer_linear[layer_idx](embeddings)
+
+    def token_embeddings(self, layer_hidden_state, layer_idx):
+        """Per-token embeddings in the projected space: each token taken as a one-token comment, for which the
+        attention + max pooling reduce to the attention's input LayerNorm (identity without it)."""
+        return self.project(self.attn_fn.layer_norm(layer_hidden_state), layer_idx)
+
+    def get_episode_embeddings(self, input_ids, attention_mask, return_token_embeddings=False):
+        """Returns (L, B, embedding_size): one embedding per projected layer (L=1 for the baseline).
+        With return_token_embeddings, also returns (L, B * E, l, embedding_size) per-token embeddings."""
         B, E, _ = attention_mask.shape
         input_ids = rearrange(input_ids, 'b e l -> (b e) l')
         attention_mask = rearrange(attention_mask, 'b e l -> (b e) l')
@@ -112,17 +128,20 @@ class MultiLUARs(PreTrainedModel):
         )
 
         if self.config.approach != "multiluar":
-            episode_embeddings = self.episode_embedding(outputs['hidden_states'][-1], attention_mask, B, E)
-            return self.linear(episode_embeddings).unsqueeze(0)
+            layers = [(None, outputs['hidden_states'][-1])]
+        else:
+            layers = list(enumerate(outputs['hidden_states']))
 
-        all_layer_episode_embeddings = []
-        for layer_idx, layer_hidden_state in enumerate(outputs['hidden_states']):
+        episodes, tokens = [], []
+        for layer_idx, layer_hidden_state in layers:
             episode_embeddings = self.episode_embedding(layer_hidden_state, attention_mask, B, E)
-            if self.config.standardize_projection_input:
-                episode_embeddings = self.projection_input_norm[layer_idx](episode_embeddings)
-            all_layer_episode_embeddings.append(self.layer_linear[layer_idx](episode_embeddings))
+            episodes.append(self.project(episode_embeddings, layer_idx))
+            if return_token_embeddings:
+                tokens.append(self.token_embeddings(layer_hidden_state, layer_idx))
 
-        return torch.stack(all_layer_episode_embeddings, dim=0)
+        if return_token_embeddings:
+            return torch.stack(episodes, dim=0), torch.stack(tokens, dim=0)
+        return torch.stack(episodes, dim=0)
 
     def rearrange_inputs(self, input_ids, attention_mask):
         seq_length = input_ids.shape[1]
@@ -148,13 +167,14 @@ class MultiLUARs(PreTrainedModel):
         return input_ids, attention_mask
 
     def forward(self, input_ids, attention_mask, **kwargs):
-        if self.sentence_transformer_support:
-            input_ids, attention_mask = self.rearrange_inputs(input_ids, attention_mask)
+        if not self.sentence_transformer_support:
+            return self.get_episode_embeddings(input_ids, attention_mask)
 
-        output = self.get_episode_embeddings(input_ids, attention_mask)
-
-        if self.sentence_transformer_support:
-            output = rearrange(output, 'l b e -> b l e')
-            return output, output, output
-
-        return output
+        batch_size, seq_length = input_ids.shape
+        input_ids, attention_mask = self.rearrange_inputs(input_ids, attention_mask)
+        episodes, tokens = self.get_episode_embeddings(input_ids, attention_mask, return_token_embeddings=True)
+        episodes = rearrange(episodes, 'l b e -> b l e')
+        # Undo the chunking (chunks are contiguous) and drop the padding added by rearrange_inputs.
+        tokens = rearrange(tokens, 'l (b c) t e -> b (c t) l e', b=batch_size)[:, :seq_length]
+        # sentence-transformers reads [0] as token embeddings and [2] as all-layer embeddings (MultiLUARsPooling).
+        return tokens, episodes, episodes
