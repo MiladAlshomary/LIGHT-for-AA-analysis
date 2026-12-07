@@ -218,3 +218,4 @@ __marimo__/
 # Datasets, checkpoints and Slurm logs (large, and Reddit/Amazon text must not be redistributed)
 LIGHT-data/
 light-luar/logs/
+.venv-holmes/

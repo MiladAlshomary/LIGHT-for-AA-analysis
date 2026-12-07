@@ -1,9 +1,9 @@
 #!/bin/bash
 #SBATCH --job-name=light-luar-holmes
-#SBATCH --account=def-cfwelch
+#SBATCH --account=aip-cfwelch
 #SBATCH --time=12:00:00
 # Encoding is the only GPU step (a few hundred short sentences per task); the linear probes run on CPU.
-#SBATCH --gpus-per-node=nvidia_h100_80gb_hbm3_2g.20gb:1
+#SBATCH --gpus-per-node=l40s:1
 #SBATCH --cpus-per-task=4
 #SBATCH --mem=32G
 #SBATCH --array=0-7
@@ -16,8 +16,8 @@
 # Models must first be exported with scripts/export_holmes_model.py.
 #
 # Usage (from light-luar/):
-#   sbatch --exclude=fc10518,fc10512 slurm/holmes.sbatch <luar_experiment_id> <light_experiment_id>
-#   e.g. sbatch --exclude=fc10518,fc10512 slurm/holmes.sbatch reddit_luar reddit_light
+#   sbatch slurm/holmes.sbatch <luar_experiment_id> <light_experiment_id>
+#   e.g. sbatch slurm/holmes.sbatch reddit_luar reddit_light
 # To (re)run only some probing datasets, list their folder names in IN_FILTERS, e.g.
 #   IN_FILTERS="next-sentence-prediction bridging-sentence" sbatch ... slurm/holmes.sbatch reddit_luar reddit_light
 # Other datasets' dumps/results are kept, and the gathered results CSV is rebuilt from all of them.
@@ -29,22 +29,20 @@ set -euo pipefail
 
 LUAR_EXPERIMENT_ID=$1; LIGHT_EXPERIMENT_ID=$2
 
-REPO=/scratch/alshomam/LIGHT-for-AA-analysis
-HOLMES=$REPO/LIGHT-data/holmes
+source "${SLURM_SUBMIT_DIR:-$PWD}/slurm/env.sh"
+HOLMES=$LIGHT_DATA/holmes
 
 if [[ $SLURM_ARRAY_TASK_ID -eq 0 ]]; then
     EXPERIMENT_ID=$LUAR_EXPERIMENT_ID; MODEL_NAME=luar; LAYER=0
 else
     EXPERIMENT_ID=$LIGHT_EXPERIMENT_ID; MODEL_NAME=multi-luar; LAYER=$((SLURM_ARRAY_TASK_ID - 1))
 fi
-RUN=$HOLMES/runs/$EXPERIMENT_ID/layer_$LAYER
+# HOLMES_RUNS overrides where dumps/results go (e.g. for test runs).
+RUN=${HOLMES_RUNS:-$HOLMES/runs}/$EXPERIMENT_ID/layer_$LAYER
 
 # --- Environment setup --------------------------------------------------
 # Separate venv pinned to the Holmes requirements (pytorch_lightning 1.5, torchmetrics 0.6).
-source "$REPO/.venv-holmes/bin/activate"
-export PYTHONUNBUFFERED=1
-export HF_HOME=/scratch/alshomam/hf-cache
-export HF_HUB_OFFLINE=1
+activate_venv "$VENV_HOLMES" "$PYTHON_MODULE_HOLMES"
 export LUAR_MODEL_PATH=$HOLMES/models/$EXPERIMENT_ID
 # Keep ray (imported by the probing code) off the shared /tmp.
 export RAY_TMPDIR=${SLURM_TMPDIR:-/tmp}

@@ -24,7 +24,10 @@ import os
 
 import pandas as pd
 
-HOLMES = "/scratch/alshomam/LIGHT-for-AA-analysis/LIGHT-data/holmes"
+# Repo root (this file is light-luar/scripts/<name>.py); LIGHT_DATA overrides the data location.
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+LIGHT_DATA = os.environ.get("LIGHT_DATA", f"{REPO}/LIGHT-data")
+HOLMES = f"{LIGHT_DATA}/holmes"
 TYPES = ["morphology", "syntax", "semantics", "discourse", "reasoning"]
 FLASH_PORTION = 1 / 32
 META = ["linguistic subfield", "linguistic phenomena", "probe type", "train portion", "probe"]

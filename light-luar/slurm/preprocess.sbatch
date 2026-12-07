@@ -1,13 +1,13 @@
 #!/bin/bash
 #SBATCH --job-name=light-luar-preprocess
-#SBATCH --account=def-cfwelch
+#SBATCH --account=aip-cfwelch
 #SBATCH --time=12:00:00
 #SBATCH --cpus-per-task=16
 #SBATCH --mem=256G
 #SBATCH --output=logs/%x-%j.out
 #SBATCH --error=logs/%x-%j.err
 
-# Builds the processed datasets under /scratch/alshomam/LIGHT-for-AA-analysis/LIGHT-data/processed.
+# Builds the processed datasets under $LIGHT_DATA/processed (see slurm/env.sh).
 #
 # Usage (from light-luar/):
 #   sbatch --job-name=preprocess-amazon slurm/preprocess.sbatch amazon
@@ -15,20 +15,19 @@
 #
 # Download the raw data on a login node first (compute nodes have no internet):
 #   amazon: https://mcauleylab.ucsd.edu/public_datasets/data/amazon_v2/categoryFiles/All_Amazon_Review.json.gz
-#           -> /scratch/alshomam/LIGHT-for-AA-analysis/LIGHT-data/downloads/amazon/
+#           -> $LIGHT_DATA/downloads/amazon/
 #   fanfic: https://zenodo.org/records/3724096 (pan20-authorship-verification-training-large.zip),
-#           unzipped into /scratch/alshomam/LIGHT-for-AA-analysis/LIGHT-data/downloads/pan20/
+#           unzipped into $LIGHT_DATA/downloads/pan20/
 
 set -euo pipefail
 
 WHICH=$1; shift
 
-REPO=/scratch/alshomam/LIGHT-for-AA-analysis
-DOWNLOADS=/scratch/alshomam/LIGHT-for-AA-analysis/LIGHT-data/downloads
-PROCESSED=/scratch/alshomam/LIGHT-for-AA-analysis/LIGHT-data/processed
+source "${SLURM_SUBMIT_DIR:-$PWD}/slurm/env.sh"
+DOWNLOADS=$LIGHT_DATA/downloads
+PROCESSED=$LIGHT_DATA/processed
 
-source "$REPO/.venv/bin/activate"
-export PYTHONUNBUFFERED=1
+activate_venv "$VENV"
 
 cd "$REPO/light-luar"
 mkdir -p logs

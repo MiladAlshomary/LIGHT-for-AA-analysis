@@ -18,7 +18,10 @@ import os
 
 import torch
 
-OUTPUT = "/scratch/alshomam/LIGHT-for-AA-analysis/LIGHT-data/output"
+# Repo root (this file is light-luar/scripts/<name>.py); LIGHT_DATA overrides the data location.
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+LIGHT_DATA = os.environ.get("LIGHT_DATA", f"{REPO}/LIGHT-data")
+OUTPUT = f"{LIGHT_DATA}/output"
 DEFAULT_RUNS = ["amazon_luar", "amazon_light", "amazon_light_plr1e-3",
                 "amazon_light_prox0.01", "amazon_light_prox0.1", "amazon_light_prox1.0",
                 "amazon_light_std_plr1e-3",

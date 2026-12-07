@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=backbone-drift
-#SBATCH --account=def-cfwelch
+#SBATCH --account=aip-cfwelch
 #SBATCH --time=01:00:00
 #SBATCH --cpus-per-task=8
 #SBATCH --mem=32G
@@ -8,7 +8,7 @@
 #SBATCH --error=logs/%x-%j.err
 # Per-layer change of the trained backbones vs the original paraphrase-distilroberta (CPU only).
 set -euo pipefail
-source /scratch/alshomam/LIGHT-for-AA-analysis/.venv-holmes/bin/activate
-export HF_HOME=/scratch/alshomam/hf-cache HF_HUB_OFFLINE=1 PYTHONUNBUFFERED=1
-cd /scratch/alshomam/LIGHT-for-AA-analysis/light-luar
+source "${SLURM_SUBMIT_DIR:-$PWD}/slurm/env.sh"
+activate_venv "$VENV_HOLMES" "$PYTHON_MODULE_HOLMES"
+cd "$LUAR"
 python scripts/backbone_drift.py "$@"

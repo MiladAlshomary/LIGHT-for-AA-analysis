@@ -1,9 +1,9 @@
 #!/bin/bash
 #SBATCH --job-name=light-luar-eval
-#SBATCH --account=def-cfwelch
+#SBATCH --account=aip-cfwelch
 #SBATCH --time=6:00:00
-# Inference only: peak GPU memory measured at ~5.8GB (Reddit, LIGHT-LUAR), so a 20GB MIG slice is enough.
-#SBATCH --gpus-per-node=nvidia_h100_80gb_hbm3_2g.20gb:1
+# Inference only: peak GPU memory measured at ~5.8GB (Reddit, LIGHT-LUAR), so one L40S (48GB) is plenty; Killarney has no MIG slices.
+#SBATCH --gpus-per-node=l40s:1
 #SBATCH --cpus-per-task=6
 #SBATCH --mem=128G
 #SBATCH --output=logs/%x-%j.out
@@ -28,19 +28,11 @@ APPROACH=$1; EXPERIMENT_ID=$2; shift 2
 DATASETS=("$@")
 [[ ${#DATASETS[@]} -gt 0 ]] || DATASETS=(raw_all raw_amazon pan_paragraph)
 
-REPO=/scratch/alshomam/LIGHT-for-AA-analysis
-LUAR=$REPO/light-luar
-DATA=/scratch/alshomam/LIGHT-for-AA-analysis/LIGHT-data/processed
-
-# --- Environment setup --------------------------------------------------
-source "$REPO/.venv/bin/activate"
-export PYTHONUNBUFFERED=1
+# --- Environment setup (paths, venv, HF cache: see slurm/env.sh) -----------
+source "${SLURM_SUBMIT_DIR:-$PWD}/slurm/env.sh"
+activate_venv "$VENV"
+DATA=$LIGHT_DATA/processed
 export PYTHONPATH="$LUAR:$LUAR/src:${PYTHONPATH:-}"
-# --------------------------------------------------------------------------
-
-# --- Hugging Face ----------------------------------------------------------
-export HF_HOME=/scratch/alshomam/hf-cache
-export HF_HUB_OFFLINE=1
 # --------------------------------------------------------------------------
 
 cd "$LUAR"

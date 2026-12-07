@@ -8,8 +8,8 @@
 
 set -euo pipefail
 cd "$(dirname "$0")/.."
-
-DATA=/scratch/alshomam/LIGHT-for-AA-analysis/LIGHT-data/processed
+source slurm/env.sh
+DATA=$LIGHT_DATA/processed
 
 declare -A SHORT=([raw_all]=reddit [raw_amazon]=amazon [pan_paragraph]=fanfic)
 # Wall-clock per training run; the paper reports ~1h/epoch (Reddit), 11min (Fanfic), 5min (Amazon) on an A100.

@@ -1,9 +1,10 @@
 # Installable subset of requirements.txt (that file has conda file:// pins).
 # Versions match those reported in the paper (Appendix A.1).
-#   UV_CACHE_DIR=/scratch/$USER/uv-cache uv pip install --python .venv/bin/python \
-#     -r light-luar/requirements.cluster.txt --index-strategy unsafe-best-match
---extra-index-url https://download.pytorch.org/whl/cu121
-torch==2.5.1+cu121
+#   Installed by slurm/setup_envs.sh (run from light-luar/ on a login node).
+# On Alliance clusters compiled packages must come from the wheelhouse (PyPI manylinux wheels
+# are refused), so torch is the wheelhouse CUDA build of 2.5.1 and numpy/scipy use the
+# nearest wheelhouse patch release (paper: numpy 2.1.2, scipy 1.15.3).
+torch==2.5.1
 pytorch-lightning==2.5.1.post0
 torchmetrics==1.7.1
 pytorch-metric-learning==2.8.1
@@ -12,10 +13,10 @@ tokenizers==0.21.1
 huggingface-hub==0.31.1
 safetensors==0.5.3
 einops==0.8.1
-numpy==2.1.2
+numpy==2.1.1
 pandas==2.2.3
 scikit-learn==1.6.1
-scipy==1.15.3
+scipy==1.15.2
 tensorboard==2.19.0
 tqdm==4.67.1
 # preprocessing scripts

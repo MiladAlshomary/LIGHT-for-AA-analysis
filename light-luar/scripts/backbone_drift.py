@@ -28,15 +28,17 @@ import torch
 from safetensors.torch import load_file
 from transformers import AutoModel, AutoTokenizer
 
-REPO = "/scratch/alshomam/LIGHT-for-AA-analysis"
-HOLMES = f"{REPO}/LIGHT-data/holmes"
+# Repo root (this file is light-luar/scripts/<name>.py); LIGHT_DATA overrides the data location.
+REPO = os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+LIGHT_DATA = os.environ.get("LIGHT_DATA", f"{REPO}/LIGHT-data")
+HOLMES = f"{LIGHT_DATA}/holmes"
 BACKBONE = "sentence-transformers/paraphrase-distilroberta-base-v1"
-EXPERIMENTS = ["reddit_luar", "reddit_light", "reddit_light_stdprox0.3", "reddit_luar_noln", "reddit_light_noln"]
+EXPERIMENTS = ["reddit_luar", "reddit_light", "reddit_light_stdprox0.3", "reddit_luar_noln", "reddit_light_noln", "reddit_light_noln_gs0_lrd0.8", "reddit_light_noln_gs0.5_lrd0.8"]
 
 
 def reddit_texts(n, seed=0):
     texts = []
-    with open(f"{REPO}/LIGHT-data/processed/raw_all/test_queries.jsonl") as f:
+    with open(f"{LIGHT_DATA}/processed/raw_all/test_queries.jsonl") as f:
         for line in f:
             texts.extend(t for t in json.loads(line)["syms"] if len(t.split()) >= 5)
             if len(texts) >= 20 * n:

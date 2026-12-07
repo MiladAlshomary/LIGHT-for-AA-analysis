@@ -15,12 +15,25 @@ the paper's export (padded with masked tokens when S is not divisible by S//32, 
 the paper's export crashed).
 """
 import math
+from dataclasses import dataclass
+from typing import Optional
 
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 from einops import rearrange, reduce, repeat
 from transformers import AutoConfig, AutoModel, PretrainedConfig, PreTrainedModel
+from transformers.utils import ModelOutput
+
+
+@dataclass
+class LUAROutput(ModelOutput):
+    """Sentence-transformers output. Indexing gives [0] token embeddings and [2] all-layer
+    embeddings (read by sentence-transformers < 4); sentence-transformers >= 4 reads the
+    "hidden_states" key instead."""
+    last_hidden_state: Optional[torch.Tensor] = None
+    pooler_output: Optional[torch.Tensor] = None
+    hidden_states: Optional[torch.Tensor] = None
 
 
 class LUARConfig(PretrainedConfig):
@@ -176,5 +189,5 @@ class MultiLUARs(PreTrainedModel):
         episodes = rearrange(episodes, 'l b e -> b l e')
         # Undo the chunking (chunks are contiguous) and drop the padding added by rearrange_inputs.
         tokens = rearrange(tokens, 'l (b c) t e -> b (c t) l e', b=batch_size)[:, :seq_length]
-        # sentence-transformers reads [0] as token embeddings and [2] as all-layer embeddings (MultiLUARsPooling).
-        return tokens, episodes, episodes
+        # Token embeddings and all-layer embeddings, read by MultiLUARsPooling via sentence-transformers.
+        return LUAROutput(last_hidden_state=tokens, pooler_output=episodes, hidden_states=episodes)

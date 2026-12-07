@@ -1,6 +1,6 @@
 #!/bin/bash
 #SBATCH --job-name=light-luar-train
-#SBATCH --account=def-cfwelch
+#SBATCH --account=aip-cfwelch
 #SBATCH --time=12:00:00
 #SBATCH --gpus-per-node=h100:1
 #SBATCH --cpus-per-task=6
@@ -20,27 +20,17 @@
 # validation every 5 epochs, batch of 84 authors, 16 excerpts of 32 tokens, one GPU.
 #
 # Compute nodes have no internet access, so cache the backbone on a login node first:
-#   HF_HOME=/scratch/alshomam/hf-cache .venv/bin/python -c "from transformers import AutoModel, AutoTokenizer; \
-#     AutoModel.from_pretrained('sentence-transformers/paraphrase-distilroberta-base-v1'); \
-#     AutoTokenizer.from_pretrained('sentence-transformers/paraphrase-distilroberta-base-v1')"
+#   bash slurm/setup_envs.sh   (builds the venvs and fills $HF_HOME; see slurm/env.sh)
 
 set -euo pipefail
 
 DATASET=$1; APPROACH=$2; EXPERIMENT_ID=$3; shift 3
 
-REPO=/scratch/alshomam/LIGHT-for-AA-analysis
-LUAR=$REPO/light-luar
-
-# --- Environment setup --------------------------------------------------
-source "$REPO/.venv/bin/activate"
-export PYTHONUNBUFFERED=1
+# --- Environment setup (paths, venv, HF cache: see slurm/env.sh) -----------
+source "${SLURM_SUBMIT_DIR:-$PWD}/slurm/env.sh"
+activate_venv "$VENV"
 # main.py imports `arguments`/`models` (src/) while the models import `src.*` (light-luar/).
 export PYTHONPATH="$LUAR:$LUAR/src:${PYTHONPATH:-}"
-# --------------------------------------------------------------------------
-
-# --- Hugging Face ----------------------------------------------------------
-export HF_HOME=/scratch/alshomam/hf-cache
-export HF_HUB_OFFLINE=1
 # --------------------------------------------------------------------------
 
 cd "$LUAR"

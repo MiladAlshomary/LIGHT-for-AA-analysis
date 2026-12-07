@@ -1,0 +1,21 @@
+# Environment for holmes_evaluation_code (slurm/holmes.sbatch) and scripts/backbone_drift.py.
+# The probing code uses the pytorch_lightning 1.x Trainer API (gpus=, train_dataloader=),
+# so it needs pytorch_lightning 1.5 / torchmetrics 0.6; transformers matches the training env
+# so the exported hf_light_luar models load identically. Built by slurm/setup_envs.sh.
+torch==2.5.1
+pytorch-lightning==1.5.10
+torchmetrics==0.6.2
+transformers==4.51.3
+tokenizers==0.21.1
+huggingface-hub==0.31.1
+safetensors==0.5.3
+sentence-transformers==4.1.0
+einops==0.8.1
+numpy==1.26.4
+pandas
+scikit-learn
+ray==2.37.0
+click
+PyYAML
+tqdm
+setuptools<70
